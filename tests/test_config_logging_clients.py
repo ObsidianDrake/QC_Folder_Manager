@@ -39,7 +39,7 @@ def test_duplicate_yaml_key_rejected(tmp_path):
 def test_log_rotation_bounds_and_preserves_audit(configuration):
     configuration['logging'].update(max_bytes=1024,backup_count=2)
     db=Database(Path(configuration['server']['data_dir'])/'test.sqlite3')
-    actor={'id':1,'login':'operator','is_admin':False,'orgs':['ExampleVendor']}
+    actor={'id':1,'login':'operator','is_admin':False,'repos':['examplevendor/example_qc']}
     db.rejected(actor,'example-project',{'reason':'protected'})
     logdir=Path(configuration['logging']['directory']);logdir.mkdir(parents=True,exist_ok=True)
     (logdir/'qc-folder-manager.log.9').write_text('old backup')
@@ -66,18 +66,34 @@ def test_restart_marks_running_unknown_without_retry(configuration):
     assert states[running]=='unknown' and states[queued]=='failed'
 
 
-def test_gitea_pagination_uses_all_pages_even_small_server_limit(configuration,monkeypatch):
-    calls=[]
-    def fetch(url,token):
+def test_repository_access_without_membership(configuration, monkeypatch):
+    project = configuration['projects'][0]
+    configuration['projects'].extend([dict(project, id='duplicate'), dict(project, repository='Other'),
+                                      dict(project, organization='OtherVendor')])
+    calls = []
+    def fetch(url, token):
+        assert token == 'secret'
         calls.append(url)
-        if url.endswith('/api/v1/user'):return {'id':1,'login':'a','is_admin':False}
-        if 'page=1&' in url:return [{'name':'Other'}]
-        if 'page=2&' in url:return [{'name':'ExampleVendor'}]
-        return []
-    monkeypatch.setattr(clients,'http_json',fetch)
-    actor=Gitea(configuration).identity('secret')
-    assert actor['orgs']==['Other','ExampleVendor'] and len(calls)==4
-    assert all('/gitea/api/v1/' in u for u in calls)
+        if url.endswith('/api/v1/user'):
+            return {'id':1, 'login':'a', 'is_admin':False}
+        if url.endswith('/repos/examplevendor/example_qc'):
+            return {'full_name':'ExampleVendor/Example_QC', 'permissions':{'pull':True, 'push':False}}
+        raise APIError(status=404)
+    monkeypatch.setattr(clients, 'http_json', fetch)
+    actor = Gitea(configuration).identity('secret')
+    assert len(calls) == 4 and all('/gitea/api/v1/' in u for u in calls)
+    assert [clients.permitted(actor, p) for p in configuration['projects']] == [True, True, False, False]
+
+
+@pytest.mark.parametrize('name, pull', [('ExampleVendor/Example_QC', False), ('ExampleVendor/Example_QC', 'true'),
+                                       ('Other/Example_QC', True), ('ExampleVendor/Example_QC', None)])
+def test_requires_explicit_read_on_matching_repo(configuration, monkeypatch, name, pull):
+    def fetch(url, token):
+        if url.endswith('/user'):
+            return {'id':1, 'login':'a', 'is_admin':False}
+        return {'full_name':name, 'permissions':{'pull':pull} if pull is not None else {}}
+    monkeypatch.setattr(clients, 'http_json', fetch)
+    assert not clients.permitted(Gitea(configuration).identity('secret'), configuration['projects'][0])
 
 
 def test_missing_admin_flag_denied(configuration,monkeypatch):

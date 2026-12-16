@@ -59,8 +59,8 @@ def main(binary):
                         return self.send_json({},401)
                     if parsed.path.endswith('/user'):
                         return self.send_json({'id':42,'login':'vendor-smoke','is_admin':Provider.is_admin})
-                    if parsed.path.endswith('/user/orgs'):
-                        return self.send_json([{'name':'ExampleVendor'}] if parse_qs(parsed.query).get('page')==['1'] else [])
+                    if parsed.path.endswith('/repos/examplevendor/example_qc'):
+                        return self.send_json({'full_name':'ExampleVendor/Example_QC','permissions':{'pull':True}})
                 if parsed.path.startswith('/drone/api/'):
                     if self.headers.get('Authorization')!='Bearer mock-drone-token':
                         return self.send_json({},401)

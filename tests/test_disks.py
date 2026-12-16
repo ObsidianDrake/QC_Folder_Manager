@@ -61,6 +61,6 @@ def test_disk_api_authorization_and_csrf(web):
     assert client.post('/api/disks/refresh',json={'projects':['example-project']}).status_code==403
     assert client.post('/api/disks/refresh',json={'projects':['other']},headers=headers).status_code==404
     assert client.get('/api/disks').status_code==200
-    gitea.actor['orgs']=[]
+    gitea.actor['repos']=[]
     assert client.get('/api/disks').json['disks']==[]
     assert client.post('/api/disks/refresh',json={'projects':['example-project']},headers=headers).status_code==404

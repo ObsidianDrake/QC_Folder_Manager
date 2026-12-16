@@ -79,7 +79,7 @@ def test_project_api_one_scan_for_all_records_and_shared_timestamp(web, monkeypa
     assert calls == [project['id']]
     assert {r['size_at'] for r in rows} == {stamp}
     assert client.post('/api/sizes',json={'projects':[project['id']]}).status_code==403
-    gitea.actor['orgs']=[]
+    gitea.actor['repos']=[]
     assert client.post('/api/sizes',json={'projects':[project['id']]},headers=headers).status_code==404
     assert client.get('/api/records').json['size_scans']=={}
 

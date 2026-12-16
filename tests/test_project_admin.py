@@ -105,10 +105,11 @@ def test_immutable_ownership_and_retired_history(web,configuration):
     assert save(client,headers,'delete',pid=pid).status_code==200
     assert save(client,headers,'create',p).status_code==409
     assert client.get('/api/operations').json['operations'][0]['id']==oid
-    web[1].actor.update(is_admin=False,orgs=['ExampleVendor'])
+    web[1].actor.update(is_admin=False,repos=['examplevendor/example_qc'])
     assert client.get('/api/records').json['projects']==[]
     assert client.get('/api/audit').status_code==403
-    web[1].actor['orgs']=['OtherVendor']
+    assert client.get('/api/operations').json['operations']==[]
+    web[1].actor['repos']=['othervendor/example_qc']
     assert client.get('/api/audit').status_code==403
 
 

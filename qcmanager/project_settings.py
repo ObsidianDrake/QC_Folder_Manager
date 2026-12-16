@@ -12,7 +12,6 @@ import time
 import yaml
 
 from .config import ConfigError, UniqueLoader, validate_config
-from .clients import permitted
 from .service import RequestError
 
 FIELDS = ('id', 'organization', 'repository', 'host', 'run_folder', 'prefix', 'allow_user_delete')
@@ -57,9 +56,11 @@ class ProjectSettings:
                 connection.execute('INSERT OR REPLACE INTO project_catalog VALUES(?,?)', (project['id'], json.dumps(project)))
 
     def history_allowed(self, actor):
+        if not actor['is_admin']:
+            return self.manager.allowed(actor)
         with self.db.connect() as db:
             projects = [json.loads(row[0]) for row in db.execute('SELECT definition FROM project_catalog')]
-        return {p['id']: p for p in projects if permitted(actor, p)}
+        return {p['id']: p for p in projects}
 
     def snapshot(self):
         return dict(revision=self.digest, writable=bool(self.path and not self.broken),

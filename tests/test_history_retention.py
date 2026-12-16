@@ -15,7 +15,7 @@ def test_history_pages_and_admin_audit(web):
     assert client.get('/api/audit').status_code==403
     gitea.actor['is_admin']=True
     assert client.get('/api/audit').status_code==200
-    gitea.actor.update(is_admin=False,orgs=[])
+    gitea.actor.update(is_admin=False,repos=[])
     assert client.get('/api/operations').json['operations']==[]
 
 

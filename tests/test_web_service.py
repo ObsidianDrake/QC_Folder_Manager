@@ -49,17 +49,18 @@ def test_delete_persists_actor_and_audit_after_folder_removed(web,configuration)
 def test_admin_cannot_bypass_drone_state(web,configuration,status):
     app,gitea,drone=web
     case,client,headers,rid=scanned(web,configuration)
-    gitea.actor.update(is_admin=True,orgs=[])
+    gitea.actor.update(is_admin=True,repos=[])
     drone.status=status
     assert client.post('/api/delete',json={'records':[rid],'confirm':True},headers=headers).status_code==202
     assert finished(app)['state']=='rejected'
     assert case.exists()
 
 
-def test_cross_org_cannot_list_delete_or_read_audit(web,configuration):
+@pytest.mark.parametrize('repo', ['othervendor/example_qc', 'examplevendor/other'])
+def test_other_repo_cannot_list_delete_or_read_audit(web,configuration,repo):
     app,gitea,_=web
     case,client,headers,rid=scanned(web,configuration)
-    gitea.actor['orgs']=['OtherVendor']
+    gitea.actor['repos']=[repo]
     assert client.get('/api/records').json['records']==[]
     assert client.post('/api/delete',json={'records':[rid],'confirm':True},headers=headers).status_code==404
     assert client.get('/api/audit').status_code==403
@@ -69,7 +70,7 @@ def test_cross_org_cannot_list_delete_or_read_audit(web,configuration):
 def test_admin_can_delete_other_org(web,configuration):
     app,gitea,_=web
     case,client,headers,rid=scanned(web,configuration)
-    gitea.actor.update(is_admin=True,orgs=['Other'])
+    gitea.actor.update(is_admin=True,repos=['other/test'])
     assert len(client.get('/api/records').json['records'])==1
     client.post('/api/delete',json={'records':[rid],'confirm':True},headers=headers)
     assert finished(app)['state']=='deleted'
@@ -91,14 +92,14 @@ def test_audit_write_failure_prevents_delete(web,configuration,monkeypatch):
     assert case.exists()
 
 
-def test_recheck_membership_when_worker_starts(web,configuration,monkeypatch):
+def test_recheck_repository_access_when_worker_starts(web,configuration,monkeypatch):
     app,gitea,_=web
     case,client,headers,rid=scanned(web,configuration)
     pending=[]
     manager=app.extensions['manager']
     monkeypatch.setattr(manager,'submit',lambda fn,*args: pending.append((fn,args)))
     client.post('/api/delete',json={'records':[rid],'confirm':True},headers=headers)
-    gitea.actor['orgs']=[]
+    gitea.actor['repos']=[]
     pending[0][0](*pending[0][1])
     assert finished(app)['state']=='rejected' and case.exists()
 

@@ -9,7 +9,7 @@ from conftest import login_client
 @pytest.mark.parametrize('admin', [False, True])
 def test_browser_endpoints_never_return_internal_storage_or_historical_secrets(web, monkeypatch, admin):
     app, gitea, _ = web
-    gitea.actor.update(is_admin=admin, orgs=['ExampleVendor', 'private-org-marker'])
+    gitea.actor.update(is_admin=admin, repos=['examplevendor/example_qc', 'private-org-marker/test'])
     manager=app.extensions['manager'];db=manager.db;pid='example-project'
     private='INTERNAL_STORAGE_MARKER'
     p=manager.projects[pid]
@@ -31,7 +31,7 @@ def test_browser_endpoints_never_return_internal_storage_or_historical_secrets(w
     client,_=login_client(app,gitea)
     responses={}
     forbidden={'host','hostname','path','run_folder','mount','mount_id','environment','identity',
-               'root_identity','ssh','password','orgs','prefix','new_internal_field','size_ticket'}
+               'root_identity','ssh','password','repos','prefix','new_internal_field','size_ticket'}
     def inspect(value):
         if isinstance(value,dict):
             assert not forbidden.intersection(value)
@@ -58,7 +58,7 @@ def test_no_cross_org_disk_details(web, monkeypatch):
     app,gitea,_=web
     manager=app.extensions['manager']
     monkeypatch.setattr(manager.disks,'refresh',lambda *a,**k:0)
-    gitea.actor['orgs']=['OtherVendor']
+    gitea.actor['repos']=['othervendor/example_qc']
     client,_=login_client(app,gitea)
     assert client.get('/api/disks').json=={'disks':[]}
     assert client.get('/api/records').json['projects']==[]

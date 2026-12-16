@@ -198,7 +198,9 @@ def validate_config(config, source):
             if os.path.commonpath([local_root, logs['directory']]) == local_root:
                 raise ConfigError('Logs must not live under a managed root')
         roots.append((target, root))
-    config["gitea"].setdefault("scopes", "read:user read:organization")
+    # Upgrade the previous sample configuration without overriding custom scopes.
+    if config["gitea"].get("scopes") in (None, "read:user read:organization"):
+        config["gitea"]["scopes"] = "read:user read:repository"
     for section, keys in (("gitea", ("client_id", "client_secret")), ("drone", ("token",))):
         for key in keys:
             value = config[section].get(key)

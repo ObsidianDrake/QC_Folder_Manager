@@ -29,7 +29,7 @@ def configuration(tmp_path):
 
 class FakeGitea:
     def __init__(self):
-        self.actor = {'id':1,'login':'vendor-one','is_admin':False,'orgs':['ExampleVendor']}
+        self.actor = {'id':1,'login':'vendor-one','is_admin':False,'repos':['examplevendor/example_qc']}
 
     def identity(self, token):
         return copy.deepcopy(self.actor)

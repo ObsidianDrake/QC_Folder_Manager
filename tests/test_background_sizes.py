@@ -46,7 +46,7 @@ def test_slow_size_does_not_block_inventory_and_rescan_refreshes_size(web, confi
         assert calls.count('project_sizes')==2
         assert m.db.record(row['id'])['bytes'] is not None
         assert client.post('/api/sizes',json={'projects':['example-project']}).status_code==403
-        gitea.actor['orgs']=[]
+        gitea.actor['repos']=[]
         assert client.post('/api/sizes',json={'projects':['example-project']},headers=headers).status_code==404
     finally:
         release.set()

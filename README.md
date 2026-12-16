@@ -2,7 +2,7 @@
 
 提供第三方 vendor 使用的 QC 執行紀錄與磁碟空間管理平台。
 
-第一版已實作 Gitea OAuth 登入、組織／網站管理員權限、local／SSH 掃描、Drone build 保護、背景刪除、持久化稽核，以及自動 rolling log。
+第一版已實作 Gitea OAuth 登入、Repository 讀取權限與網站管理員權限、local／SSH 掃描、Drone build 保護、背景刪除、持久化稽核，以及自動 rolling log。
 目標為 **RHEL 8.10 / Python 3.9.10**，不使用 Docker，提供 PyInstaller 單一 binary 建置流程。
 公司內網連線、Gitea OAuth scopes 與 RHEL binary 實機相容性仍需 UAT；不將開發環境的 binary 當作正式產物。
 
@@ -20,9 +20,10 @@
 
 | 身分 | 可操作範圍 | 執行中保護 |
 | --- | --- | --- |
-| 一般使用者 | 所屬組織的所有納管紀錄，不限原始 build 觸發者 | 適用 |
+| 一般使用者 | 可讀取的 Repository 所對應的納管專案，刪除另受 `allow_user_delete` 限制 | 適用 |
 | Gitea 網站 admin | 所有設定檔納管的組織／專案 | 同樣適用，不能強制略過 |
 
+一般使用者無須加入 Organization。同一組織下的各個 Repository 分別驗權。
 管理員身分取自 Gitea 本人資料的 `is_admin`；不採用 organization owner、repository admin 或手動帳號白名單。
 列表、稽核查詢、刪除請求及背景刪除開始前都檢查登入者的有效權限。
 
@@ -155,7 +156,7 @@ make test
 
 第二個指令啟動本機模擬 Gitea／Drone，透過 loopback SSH shim 執行真正 helper，測試打包後 OAuth、子路徑、UI 資產、掃描、刪除保護與稽核；不連公司主機。
 第三個指令啟動隔離的 Traefik-API 模擬服務，驗證 binary 的自動／固定 port、註冊、SIGTERM／Ctrl+C 移除、停用模式與 API 錯誤處理；不修改正式 route。兩個 smoke script 也可傳入 `--source` 測試原始碼。
-測試涵蓋跨組織隔離、管理員限制、權限改變、CSRF、inode 改變、symlink／mount 邊界、稽核失敗、重啟恢復、SSH 結果不明與 log 輪替。
+測試涵蓋跨 Repository 隔離、管理員限制、權限改變、CSRF、inode 改變、symlink／mount 邊界、稽核失敗、重啟恢復、SSH 結果不明與 log 輪替。
 
 [Drone 整合依據](docs/drone-integration.md)記錄 API 路由與狀態約定。
 正式導入仍需在 UAT 驗證實際 OAuth、遠端 Python／SSH 權限、測試 build 對應與 RHEL binary。
@@ -192,7 +193,7 @@ Gitea admin 可使用「專案管理」新增、編輯與移除專案；儲存�
 
 ## 刪除紀錄與保留期限
 
-刪除工作以表格每頁顯示 50 筆，提供上一頁／下一頁；一般使用者依組織權限查閱。詳細稽核事件僅 admin 可見，API 對一般使用者回覆 403。瀏覽舊頁時不自動刷新，按更新紀錄回到第一頁。
+刪除工作以表格每頁顯示 50 筆，提供上一頁／下一頁；一般使用者依目前納管專案的 Repository 讀取權限查閱。詳細稽核事件僅 admin 可見，API 對一般使用者回覆 403。瀏覽舊頁時不自動刷新，按更新紀錄回到第一頁。
 
 後端啟動時及每小時清理超過 30 天的已結束刪除工作（依最後更新時間）與稽核事件（依事件時間）。queued、running、unknown、partial 工作及其稽核保留，避免遺失待處理線索。此清理只移除歷史資料，不刪除 run folder、Drone history 或專案設定稽核。SQLite 可重用釋出的頁面，不保證資料庫檔案立即縮小。
 

@@ -31,7 +31,7 @@ gitea:
   base_url: "https://git.example.com/gitea"
   client_id: "replace-with-gitea-client-id"
   client_secret: "replace-with-gitea-client-secret"
-  scopes: "read:user read:organization"
+  scopes: "read:user read:repository"
   # Gitea 網站管理員以登入後的 is_admin 判定，不設定帳號白名單。
 
 drone:

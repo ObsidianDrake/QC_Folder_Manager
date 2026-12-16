@@ -26,7 +26,7 @@ Drone 服務 token 需能讀取全部納管 repositories；Gitea OAuth token 不
 | success / failure / error / killed / skipped / declined | 可進入授權、路徑與稽核檢查 |
 | 其他、缺少、無法查詢 | 禁止 |
 
-Gitea admin 亦適用相同規則。先通過組織或管理員授權，再查核目標的 Drone build。
+Gitea admin 亦適用相同規則。先通過Repository 讀取權限或網站管理員身分檢查，再查核目標的 Drone build。
 佇列中的清理工作執行前再次查詢 Drone，不使用列表載入時的快取。
 執行狀態不查 LSF jobs 或 OS processes；此設計不宣稱 Drone 查核與 filesystem 刪除具有跨系統原子性。
 
@@ -35,8 +35,8 @@ Gitea admin 亦適用相同規則。先通過組織或管理員授權，再查�
 使用本服務獨立的 OAuth application 與 session：
 
 - 本人資料：`<gitea.base_url>/api/v1/user`，讀取 `id`、`login`、`is_admin`。
-- 組織：`<gitea.base_url>/api/v1/user/orgs`，完整分頁讀取。
-- 一般成員可查看與刪除所屬組織的納管紀錄，不限 build 原始觸發者。
+- 參考 [Drone Gitea FindPerms](https://github.com/drone/go-scm/blob/master/scm/driver/gitea/repo.go)，以登入者的 OAuth token 查詢 `GET /api/v1/repos/{owner}/{repo}`。每次驗權只查納管的 Repository，相同名稱只查一次。
+- 當 `full_name` 與設定相符（忽略大小寫）且 `permissions.pull` 為 true 時，使用者可查看對應專案，無須加入組織。一般使用者刪除另受 `allow_user_delete` 限制。
 - 網站 `is_admin=true` 可跨組織操作，但不能略過 Drone 或 filesystem 保護。
 - 不繼承 Drone 的備援管理員例外；不把組織 owner 當成 Gitea 網站管理員。
 - 登入與刪除前重新查核必要身分，失敗時停止操作。

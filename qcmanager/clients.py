@@ -55,6 +55,7 @@ def http_json(url, token=None, form=None):
 class Gitea:
     def __init__(self, config):
         self.config = config['gitea']
+        self.app_config = config
         self.base = self.config['base_url']
         self.callback = config['server']['public_url'] + '/auth/callback'
 
@@ -82,31 +83,29 @@ class Gitea:
         if (not isinstance(person, dict) or type(person.get('id')) is not int or person['id'] <= 0 or
                 type(person.get('is_admin')) is not bool or not isinstance(person.get('login'), str) or not person['login']):
             raise APIError('Gitea profile is missing identity or administrator status')
-        actor = {'id': person['id'], 'login': person['login'], 'is_admin': person['is_admin'], 'orgs': []}
-        # Admin scope does not depend on organization enumeration.
+        actor = {'id': person['id'], 'login': person['login'], 'is_admin': person['is_admin'], 'repos': []}
         if actor['is_admin']:
             return actor
-        seen_pages = set()
-        for page in range(1, 1001):
-            rows = http_json(self.base + '/api/v1/user/orgs?' + urlencode({'page': page, 'limit': 50}), token)
-            if not isinstance(rows, list):
-                raise APIError('Invalid organization response')
-            if not rows:
-                return actor
-            names = []
-            for row in rows:
-                if not isinstance(row, dict):
-                    raise APIError('Invalid organization response')
-                name = row.get('name') or row.get('username')
-                if not isinstance(name, str) or not name:
-                    raise APIError('Invalid organization name')
-                names.append(name)
-            signature = tuple(names)
-            if signature in seen_pages:
-                raise APIError('Organization pagination did not advance')
-            seen_pages.add(signature)
-            actor['orgs'].extend(names)
-        raise APIError('Organization pagination exceeded limit')
+        # Project settings can replace the list while the service is running.
+        checked = set()
+        for project in self.app_config['projects']:
+            name = repository_name(project)
+            if name in checked:
+                continue
+            checked.add(name)
+            try:
+                repo = http_json(self.base + '/api/v1/repos/' + quote(name, safe='/'), token)
+            except APIError as error:
+                if error.status in (403, 404):
+                    continue
+                raise
+            if not isinstance(repo, dict) or not isinstance(repo.get('full_name'), str):
+                raise APIError('Invalid repository response')
+            permissions = repo.get('permissions')
+            if (repo['full_name'].casefold() == name and isinstance(permissions, dict)
+                    and permissions.get('pull') is True):
+                actor['repos'].append(name)
+        return actor
 
 
 class Drone:
@@ -127,6 +126,9 @@ class Drone:
                                quote(project['repository'], safe=''), number)
 
 
-def permitted(actor, project):
-    return actor['is_admin'] or project['organization'].casefold() in {x.casefold() for x in actor['orgs']}
+def repository_name(project):
+    return (project['organization'] + '/' + project['repository']).casefold()
 
+
+def permitted(actor, project):
+    return actor['is_admin'] or repository_name(project) in actor['repos']

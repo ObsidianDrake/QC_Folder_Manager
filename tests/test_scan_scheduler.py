@@ -90,7 +90,7 @@ def test_manual_rescan_bypasses_interval_but_deduplicates_active_scan(web, monke
     auto.poll(); assert calls == ['scan']
     assert client.post('/api/scan', json={'projects':['example-project']}, headers=headers).status_code == 202
     wait_for(lambda: completed(manager) and len(calls) == 2)
-    web[1].actor['orgs'] = []
+    web[1].actor['repos'] = []
     assert client.post('/api/scan', json={'projects':['example-project']}, headers=headers).status_code == 404
 
 

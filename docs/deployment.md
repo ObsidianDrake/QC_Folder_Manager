@@ -45,8 +45,8 @@ PyInstaller 由 Makefile 直接執行 `pip install pyinstaller` 安裝，不在 
 Redirect URI: <server.public_url>/auth/callback
 ```
 
-預設 scopes 是 `read:user read:organization`。需允許查詢本人 `id`、`login`、`is_admin`
-及本人組織清單（完整分頁）；公司 Gitea 的版本與 scope 行為在 UAT 確認。
+預設 scopes 是 `read:user read:repository`。需允許查詢本人 `id`、`login`、`is_admin`
+及納管 Repository 的 `permissions.pull`。舊版預設值 `read:user read:organization` 會在載入時自動轉換。自訂 scopes 請確認包含 Repository 讀取權限，更新後重新登入。
 不要共用 Drone 的 callback 或直接把 Gitea token 當成 Drone token。
 
 在 `config.yml` 的對應區段直接填入實際值（保留原有 `base_url` 等設定）：
@@ -138,8 +138,8 @@ logging:
 ## 稽核與容量
 
 SQLite 位於 `<server.data_dir>/qc-folder-manager.sqlite3`，包含 inventory、scans、operations 與 append-only audit events。
-Gitea ID／帳號、admin 身分與組織是提出刪除時的身分快照，執行前仍重新取得授權。
-Vendor 不能透過 UI 修改或刪除 audit。一般成員只看所屬組織的紀錄，Gitea admin 可看全部納管紀錄。
+Gitea ID／帳號、admin 身分與可讀取的納管 Repository 清單是提出刪除時的身分快照，執行前仍重新取得授權。
+Vendor 不能透過 UI 修改或刪除 audit。一般成員只看有讀取權限且仍在納管的專案操作紀錄，Gitea admin 可看全部納管紀錄。
 稽核不隨 log rotation 清除；資料庫成長需另行監控。第一版不自動裁切稽核，避免失去刪除追蹤。
 
 磁碟容量以 `st_blocks` 估算，掃描時會排除同一目錄樹內重複 hardlink 計數。
@@ -168,7 +168,7 @@ UI 不把估計值宣稱為已釋放空間。
 
 ## UAT 項目
 
-- 真實登入一般組織成員與 Gitea admin；確認組織分頁、admin 旗標及權限撤銷。
+- 使用未加入組織的 Repository 協作者及 Gitea admin 登入，確認同組織不同 Repository 的隔離、admin 旗標及權限撤銷。
 - 遠端 helper、SSH 環境、run root 與測試 build 對應。
 - 在明確可丟棄的測試 run folder 驗證刪除及稽核；不要用正式未確認資料做首次刪除測試。
 - 排隊中、執行中、等待相依／核准、API 故障時無法刪除。
@@ -242,6 +242,6 @@ UI 儲存會驗證完整設定，使用同目錄暫存檔與原子替換更新�
 移除專案只停止納管，不刪除 run folder、Drone build 或歷史稽核。允許移除最後一個專案（`projects: []`）。
 
 Project ID、organization、repository 是歷史紀錄的固定歸屬，建立後不可改成其他值；需改歸屬時建立新 ID。
-刪除後也不能將同一 ID 轉交另一組織／repository。舊操作與稽核仍依原組織授權顯示，admin 可見全部歷史。
+刪除後也不能將同一 ID 轉交另一組織／repository。移除專案後，僅 admin 可見該專案的歷史紀錄。
 `project_catalog` 保存歸屬；`project_config_audit` 保存每次設定修改的 Gitea 操作者、時間、動作與前後專案設定。
 這些資料存於既有 SQLite，管理頁不回傳 host 密碼或服務 token。

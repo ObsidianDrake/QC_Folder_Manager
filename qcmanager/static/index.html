@@ -14,7 +14,7 @@
 <header><a class="brand" href="__BASE__/"><span class="logo" data-icon="folder"><span class="sr-only">QC</span></span><span>Folder Manager<small>執行紀錄 · 空間管理</small></span></a><div class="header-controls"><select id="language" aria-label="語言 / Language"><option value="zh-Hant">繁體中文</option><option value="en">English</option><option value="hi">हिन्दी</option></select><div id="account"></div></div></header>
 <main>
   <section id="welcome" class="welcome" hidden>
-    <div class="welcome-copy"><span class="eyebrow">QC WORKSPACE</span><h1>讓每一次執行，<br>都有清楚的去向。</h1><p>查看 QC 執行資料與空間用量，安全清理已完成的工作。</p><a class="button primary" href="__BASE__/auth/login">使用 Gitea 登入 →</a><p class="muted">依組織存取權限顯示資料，執行中的工作會受到保護。</p></div>
+    <div class="welcome-copy"><span class="eyebrow">QC WORKSPACE</span><h1>讓每一次執行，<br>都有清楚的去向。</h1><p>查看 QC 執行資料與空間用量，安全清理已完成的工作。</p><a class="button primary" href="__BASE__/auth/login">使用 Gitea 登入 →</a><p class="muted">依 Gitea Repository 讀取權限顯示資料，執行中的工作會受到保護。</p></div>
     <div class="knight-art" aria-hidden="true"><img src="__BASE__/assets/login-knight.webp" width="1254" height="1254" alt="" decoding="async"></div>
   </section>
   <section id="workspace" hidden>
@@ -24,7 +24,7 @@
     <nav class="tabs" aria-label="功能分頁"><button id="records-tab" data-icon="list" class="active">執行紀錄</button><button id="audit-tab" data-icon="history">刪除紀錄</button><button id="admin-tab" data-icon="shield" hidden>專案管理</button></nav>
     <section id="records-panel">
       <div class="toolbar"><label>專案<select id="project" aria-describedby="project-help"><option value="">全部可存取專案</option></select></label><label>搜尋<input id="search" type="search" placeholder="Build number 或資料夾名稱"></label><label>狀態<select id="status"><option value="">全部狀態</option><option value="ready">可清理</option><option value="protected">受保護／待確認</option></select></label></div>
-      <p id="project-help" class="project-help"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/></svg><span><strong>找不到需要的專案？</strong> <span>請聯絡您的 DRC 窗口，確認您的帳號已加入所屬組織的團隊。</span></span></p>
+      <p id="project-help" class="project-help"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/></svg><span><strong>找不到需要的專案？</strong> <span>請聯絡您的 DRC 窗口，確認專案已納管且您的帳號有 Repository 讀取權限。</span></span></p>
       <div id="scan-status" class="scan-status"></div>
       <div class="selection"><span id="selected-count">已選取 0 筆</span><div class="selection-actions"><button id="update-all-sizes" data-icon="refresh" class="button" disabled>更新容量</button><button id="delete" data-icon="clean" class="button danger" disabled>刪除選取資料</button></div></div>
       <p id="selection-reason" role="status" hidden></p>
@@ -35,7 +35,7 @@
     </section>
     <section id="admin-panel" hidden>
       <div class="admin-heading"><div><h2>專案管理</h2><p class="muted">僅限 Gitea 管理員。儲存後立即生效，不需重啟。</p></div><div class="selection-actions"><button id="admin-reload" class="button">重新載入設定</button><button id="admin-new" class="button primary">新增專案</button></div></div>
-      <p class="admin-note">移除專案只停止納管，不會刪除 QC 資料夾。歷史紀錄仍保留原組織權限。</p>
+      <p class="admin-note">移除專案只停止納管，不會刪除 QC 資料夾。移除後僅管理員可查看歷史紀錄。</p>
       <div id="admin-error" role="alert" hidden></div>
       <div id="admin-projects" class="admin-projects"></div>
       <form id="project-form" class="project-form" hidden>

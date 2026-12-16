@@ -45,3 +45,18 @@ def test_clients_use_direct_values(configuration, monkeypatch):
     assert calls[0][2]['client_secret'] == 'test-secret'
     clients.Drone(configuration).build(configuration['projects'][0], 1234)
     assert calls[1][1] == 'test-drone-token'
+
+
+@pytest.mark.parametrize('scopes,expected', [
+    (None, 'read:user read:repository'),
+    ('read:user read:organization', 'read:user read:repository'),
+    ('openid read:user read:repository', 'openid read:user read:repository'),
+])
+def test_repository_oauth_scopes(configuration, tmp_path, scopes, expected):
+    configuration['gitea'].pop('scopes')
+    if scopes:
+        configuration['gitea']['scopes'] = scopes
+    path = tmp_path/'scopes.yml'
+    path.write_text(yaml.safe_dump(configuration))
+    url = clients.Gitea(load_config(path)).authorize_url('state', 'challenge')
+    assert parse_qs(urlsplit(url).query)['scope'] == [expected]
