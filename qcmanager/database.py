@@ -36,6 +36,9 @@ class Database:
                 CREATE UNIQUE INDEX IF NOT EXISTS active_record ON operations(record)
                     WHERE state IN ('queued','running','unknown','partial');
                 CREATE INDEX IF NOT EXISTS operation_history ON operations(project, created DESC, id DESC);
+                CREATE TABLE IF NOT EXISTS lsf_jobs (
+                    operation TEXT PRIMARY KEY REFERENCES operations(id) ON DELETE CASCADE,
+                    data TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS audit (
                     seq INTEGER PRIMARY KEY AUTOINCREMENT, operation TEXT, project TEXT,
                     actor TEXT NOT NULL, event TEXT NOT NULL, at REAL NOT NULL, detail TEXT NOT NULL);
@@ -46,6 +49,7 @@ class Database:
     def connect(self):
         db = sqlite3.connect(str(self.path), timeout=20)
         db.row_factory = sqlite3.Row
+        db.execute('PRAGMA foreign_keys=ON')
         db.execute('PRAGMA busy_timeout=20000')
         db.execute('PRAGMA synchronous=FULL')
         try:
@@ -64,6 +68,10 @@ class Database:
                     db.execute('UPDATE records SET payload=? WHERE id=?', (json.dumps(row), item['id']))
             rows = db.execute("SELECT * FROM operations WHERE state IN ('queued','running')").fetchall()
             for row in rows:
+                if row['state'] == 'running':
+                    job = db.execute('SELECT data FROM lsf_jobs WHERE operation=?', (row['id'],)).fetchone()
+                    if job and json.loads(job['data']).get('job_id'):
+                        continue
                 state = 'failed' if row['state'] == 'queued' else 'unknown'
                 message = 'Service restarted; request cancelled' if state == 'failed' else 'Service restarted; reconcile filesystem before any retry'
                 db.execute('UPDATE operations SET state=?, message=?, updated=? WHERE id=?', (state,message,time.time(),row['id']))
@@ -170,14 +178,28 @@ class Database:
             if state == 'deleted':
                 db.execute('DELETE FROM records WHERE id=?',(row['record'],))
 
+    def save_lsf(self, oid, job):
+        with self.connect() as db:
+            row = db.execute('SELECT project,actor FROM operations WHERE id=?', (oid,)).fetchone()
+            db.execute('INSERT OR REPLACE INTO lsf_jobs VALUES(?,?)', (oid, json.dumps(job)))
+            db.execute('UPDATE operations SET updated=? WHERE id=?', (time.time(), oid))
+            self.event(db, oid, row['project'], json.loads(row['actor']), 'lsf',
+                       {k: job[k] for k in ('queue', 'name', 'job_id', 'phase')})
+
+    def active_lsf(self):
+        with self.connect() as db:
+            return [(r['id'], json.loads(r['target']), json.loads(r['data'])) for r in db.execute(
+                "SELECT o.id,o.target,j.data FROM operations o JOIN lsf_jobs j ON o.id=j.operation "
+                "WHERE o.state='running'")]
+
     def operations(self, allowed, limit=200, offset=0):
         if not allowed:
             return []
         marks = ','.join('?' for _ in allowed)
         with self.connect() as db:
-            rows = db.execute('SELECT * FROM operations WHERE project IN (%s) ORDER BY created DESC, id DESC LIMIT ? OFFSET ?' % marks,
+            rows = db.execute('SELECT o.*,j.data AS lsf FROM operations o LEFT JOIN lsf_jobs j ON o.id=j.operation WHERE project IN (%s) ORDER BY created DESC, id DESC LIMIT ? OFFSET ?' % marks,
                               tuple(allowed)+(limit,offset)).fetchall()
-        return [dict(r,actor=json.loads(r['actor']),target=json.loads(r['target'])) for r in rows]
+        return [dict(r,lsf=json.loads(r['lsf']) if r['lsf'] else None,actor=json.loads(r['actor']),target=json.loads(r['target'])) for r in rows]
 
     def audit(self, allowed, before=None):
         if not allowed:

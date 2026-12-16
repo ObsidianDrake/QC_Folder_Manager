@@ -29,7 +29,7 @@ def free_port():
         return sock.getsockname()[1]
 
 
-def main(binary):
+def main(binary, lsf=False):
     with tempfile.TemporaryDirectory(prefix='qcfm-binary-smoke-') as directory:
         root=Path(directory)
         app_port=free_port()
@@ -95,6 +95,26 @@ def main(binary):
                                 'ssh':{'python':sys.executable,'timeout_seconds':30}}},
              'projects':[{'id':'test','organization':'ExampleVendor','repository':'Example_QC','host':'test-ssh',
                           'run_folder':str(runs),'prefix':'qc'}]}
+        if lsf:
+            cfg['hosts']['test-ssh']['lsf'] = dict(enabled=True, forwarding_queues=['to_test.q'],
+                                                 poll_interval_seconds=1)
+            for tool, code in {
+                'bsub': """import subprocess, sys
+from pathlib import Path
+assert sys.argv[1:4] == ['-q', 'to_test.q', '-J']
+assert 'rm -rf' in sys.argv[5] and 'python' not in sys.argv[5]
+subprocess.run(['/bin/sh', '-c', sys.argv[5]], check=True)
+Path(__file__).with_name('job').write_text(sys.argv[4])
+print('Job <12345> is submitted to queue <to_test.q>.')
+""",
+                'bjobs': """from pathlib import Path
+print('12345|DONE|' + Path(__file__).with_name('job').read_text() + '|Dec 16 11:00')
+""",
+                'bkill': 'raise SystemExit(1)',
+            }.items():
+                script = shim/tool
+                script.write_text('#!'+sys.executable+'\n'+code)
+                script.chmod(0o700)
         config=root/'config.yml';config.write_text(yaml.safe_dump(cfg))
         env=dict(os.environ,PATH=str(shim)+os.pathsep+os.environ['PATH'])
         command=([sys.executable,'main.py'] if binary=='--source' else [str(Path(binary).resolve())])
@@ -148,7 +168,11 @@ def main(binary):
             assert {o['state'] for o in ops}=={'deleted','rejected'}
             assert not (runs/'qc_1234').exists() and (runs/'qc_1235'/'output').exists()
             assert all(o['actor']['login']=='vendor-smoke' for o in ops)
+            if lsf:
+                assert [o['lsf'] for o in ops if 'lsf' in o] == [{'phase':'DONE'}]
             Provider.is_admin=True
+            if lsf:
+                assert any(o.get('lsf', {}).get('job_id') == '12345' for o in api('/api/operations')['operations'])
             audit=api('/api/audit')['events'];assert len(audit)>=5
             assert 'mock-user-token' not in json.dumps(audit)
             log=(root/'state'/'logs'/'qc-folder-manager.log').read_text()
@@ -189,5 +213,5 @@ def main(binary):
                 raise AssertionError('Packaged service did not shut down cleanly')
 
 
-if __name__=='__main__':main(sys.argv[1])
+if __name__=='__main__':main(sys.argv[1], '--lsf' in sys.argv[2:])
 

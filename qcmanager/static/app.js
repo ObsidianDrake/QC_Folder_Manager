@@ -81,6 +81,11 @@ function renderOperations(){
   const row=node('tr'),detail=node('td'),status=node('td');
   detail.append(node('strong',op.target.name),node('small',`${op.target.organization||''}/${op.target.repository||''}`));
   detail.title=op.id;status.append(badge(op.state),node('small',op.message||'等待執行'));
+  if(op.lsf){
+   const job=op.lsf;
+   if(op.state==='running'&&job.phase==='PEND')status.replaceChildren(badge('pending'));
+   status.append(node('small',['LSF',job.queue,job.job_id&&'#'+job.job_id,job.phase].filter(Boolean).join(' · ')));
+  }
   row.append(node('td',date(op.created)),detail,node('td',op.actor.login),status);$('operations').append(row);
  }
  if(!operationRows.length){const row=node('tr'),cell=node('td','尚無清理工作。','empty');cell.colSpan=4;row.append(cell);$('operations').append(row);}

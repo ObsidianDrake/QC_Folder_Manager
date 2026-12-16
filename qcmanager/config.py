@@ -120,6 +120,29 @@ def validate_config(config, source):
             raise ConfigError("Host transport must be local or ssh")
         if not isinstance(host.get('environment'), str) or not host['environment']:
             raise ConfigError('Host environment is required')
+        if 'lsf' in host:
+            lsf = host['lsf']
+            if not isinstance(lsf, dict) or set(lsf) - {
+                    'enabled', 'forwarding_queues', 'strategy', 'pending_timeout_seconds',
+                    'poll_interval_seconds', 'max_concurrent_jobs', 'job_name_prefix'}:
+                raise ConfigError('Invalid lsf settings')
+            if type(lsf.get('enabled')) is not bool or (lsf['enabled'] and host['transport'] != 'ssh'):
+                raise ConfigError('lsf.enabled requires an SSH host when true')
+            queues = lsf.get('forwarding_queues', [])
+            if (not isinstance(queues, list) or (lsf['enabled'] and not queues)
+                    or any(not isinstance(q, str) or not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}', q)
+                           for q in queues) or len(set(queues)) != len(queues)):
+                raise ConfigError('Invalid lsf.forwarding_queues')
+            if lsf.setdefault('strategy', 'round_robin') not in ('round_robin', 'priority'):
+                raise ConfigError('Invalid lsf.strategy')
+            prefix = lsf.setdefault('job_name_prefix', 'QC_DELETE')
+            if not isinstance(prefix, str) or not re.fullmatch(r'[A-Za-z0-9_]{1,32}', prefix):
+                raise ConfigError('Invalid lsf.job_name_prefix')
+            for key, default, limit in (('pending_timeout_seconds', 300, 604800),
+                                        ('poll_interval_seconds', 15, 3600), ('max_concurrent_jobs', 5, 100)):
+                value = lsf.setdefault(key, default)
+                if type(value) is not int or not 1 <= value <= limit:
+                    raise ConfigError('Invalid lsf.' + key)
         dust = host.setdefault('dust', {})
         if not isinstance(dust, dict) or set(dust) - {'executable', 'threads', 'timeout_seconds'}:
             raise ConfigError('Unknown dust setting')

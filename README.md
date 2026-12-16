@@ -114,20 +114,36 @@ Vendor 不需輸入 Drone token 或 Linux 帳密。登入使用 OAuth state + PK
 登出、服務重啟、session 到期或上游 token 失效後重新登入；第一版不持久化／自動刷新 OAuth token。
 POST API 使用 CSRF token；所有資料查詢由後端依 Gitea 身分過濾。
 
+## LSF 跨叢集刪除
+
+Cluster A 啟動服務之前先載入本機 LSF 環境。在 Cluster B 對應的 SSH host 下加入下列設定，將範例 queue 換成公司現有的 forwarding queue。Local 專案仍直接刪除。未設定 LSF 或明確停用時，SSH 專案維持原本的 SSH 刪除流程。
+
+```yaml
+lsf:
+  enabled: true
+  forwarding_queues: [to_XXX.q, to_YYY.q, to_ZZZ.q]
+  strategy: round_robin
+  pending_timeout_seconds: 300
+  poll_interval_seconds: 15
+  max_concurrent_jobs: 5
+```
+
+每個資料夾一個 Job。預設輪流分配起始 queue，改用 `priority` 則每次從第一個開始。只有原 Job 確認未執行且已結束，才會嘗試下一個 queue。啟用後不會退回 SSH 刪除。詳見[部署與驗證](docs/deployment.md#lsf-forwarding-queue)。
+
 ## 刪除與失敗處理
 
 - 只掃描 root 的直接子目錄，完整比對 `<prefix>_<正整數 build number>`。
   `qc_1234_backup`、`qc_001`、一般檔案、symlink 目錄不自動納管。
 - 只允許已知終止狀態 `success`、`failure`、`error`、`killed`、`skipped`、`declined`。
   `pending`、`running`、`blocked`、`waiting_on_dependencies`、未知或 API 查詢失敗一律禁止。
-- 執行狀態僅依 Drone；不查 LSF 或 OS process。刪除開始前再次查詢，但不宣稱跨系統原子性，仍有查核後立即重跑的時間差。
-- 後端只接受 record ID。執行前比對 root／folder 的 device + inode，避免使用過期路徑。
+- Build 狀態依 Drone 判斷。直接刪除或每次提交 LSF 前重新檢查；排隊期間仍可能發生權限變更或 build 重跑。
+- 後端只接受 record ID。Local 和 SSH 直接刪除前比對 root／folder 的 device + inode，避免使用過期路徑。
   目錄樹以 fd-relative 操作、不跟隨 symlink，拒絕 nested mounts；共享檔案系統的 host aliases 由管理員避免重複設定。
 - 先持久化工作與稽核，再進行刪除；SQLite 無法寫入時不開始刪除。
-- Helper 先將目標移至同 root 下 `.qcfm-delete-<operation-id>` 再刪除內容，失敗保留待核對資料。
+- 刪除程序先將目標移至同 root 下 `.qcfm-delete-<operation-id>` 再刪除內容，失敗保留待核對資料。
 - SSH timeout 或服務中斷標記 `unknown`；部分刪除標記 `partial`，不自動重試。
   頁面顯示殘留清理目錄數量，請依 [異常清理核對](docs/deployment.md#異常清理核對)處理。
-- 服務重啟時未執行的工作取消，曾開始執行的工作保留未知結果；不憑重啟判定成功。
+- 服務重啟時取消尚未提交的本機工作，已保存 Job ID 的 LSF 工作恢復追蹤，其他中斷的執行中工作標記為未知。
 - 只刪除實體 run folder；保留 Drone history 與平台稽核紀錄。
 
 ## Log rolling 與稽核

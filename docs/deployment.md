@@ -65,6 +65,19 @@ drone:
 OAuth token 存於記憶體；重啟或到期後重新登入。無需額外 session secret，cookie 使用不可猜測的 opaque ID。
 管理員資格只認 Gitea 網站 `is_admin`，不另維護 admin 帳號名單。
 
+### LSF forwarding queue
+
+1. 在 Cluster A 以服務帳號載入 LSF 環境，再啟動 binary。確認 PATH 可執行 `bsub`、`bjobs`、`bkill`，且服務帳號可操作自己的 Job。條件取消使用 [bkill -stat pend](https://www.ibm.com/docs/en/spectrum-lsf/10.1.0?topic=reference-bkill)，需 [LSF 10.1 Fix Pack 13](https://www.ibm.com/docs/en/spectrum-lsf/10.1.0?topic=changes-commands-options-output) 或具備同等功能的版本。
+2. 在對應的 SSH host 設定 `lsf.enabled: true` 和非空且不重複的 `forwarding_queues`。只填 Cluster A 上的 queue 名稱，例如 `to_XXX.q`。LSF 負責映射到 Cluster B 的 `XXX.q`。限定使用只會派送到目標環境的 queue，確認各 queue 不會將刪除 Job 自動重跑。
+3. Cluster B 的 SSH 主機和所有運算節點必須看見相同的實體絕對路徑與 inode。運算節點需 Linux、POSIX shell、awk、/proc/self/mountinfo 和 GNU coreutils。SSH 主機仍需 Python 3.9+。Cluster A 無須掛載 QC 目錄。服務帳號須能重新命名及刪除目標，管理目錄不可讓不受信任的使用者替換。
+4. 先以可拋棄測試目錄驗證。確認本機 `bjobs -a -noheader -o "jobid stat job_name start_time delimiter='|'" JOB_ID` 顯示完整名稱，未執行時 start_time 為 `-`，取消後可查到 EXIT。若排程器立即清除紀錄或無法確認身分，系統不會改投其他 queue。用 `make smoke` 可在本機模擬流程，仍需在公司測試 queue 驗證轉送與取消。
+
+每個 host 最多同時追蹤 `max_concurrent_jobs` 筆（預設 5）。新工作以 `round_robin` 輪流選起始 queue，服務重啟後從第一個開始；`priority` 固定由第一個開始。每次提交使用獨立 Job 名稱，預設前綴 `QC_DELETE`。預設每 15 秒查詢一次，PEND 達 300 秒才要求依唯一名稱取消排隊中的 Job。只在取消命令成功、原 Job 回報 EXIT 且從未啟動、SSH 確認原資料夾身分未變並通過權限與 Drone 重驗後，才改投下一個 queue。每個 queue 最多一次。取消未確認時持續追蹤原 Job，已啟動的 Job 不切換。
+
+運算節點在開始時核對實體路徑、root 與目標 inode、裝置及掛載邊界，將目標改名為 `.qcfm-delete-<operation-id>`，再執行 `rm -rf --one-file-system`。Shell 檢查和改名之間有時間差，排隊和清理期間請勿重跑該 build 或手動替換目錄。僅在 DONE 且 SSH 確認原路徑及隔離目錄均不存在後標記成功。隔離目錄殘留時標記 partial。SSH 沿用既有 timeout。
+
+SQLite 保存目前 Job ID 和階段，歷次 queue 和 Job ID 可由管理員查閱稽核。連續五次查詢或核對失敗、提交回覆不明等情況標記 unknown，須人工查核 LSF 及 filesystem，切勿直接重送。服務重啟會追蹤已保存 Job ID 的工作。使用者 OAuth token 不寫入 SQLite，重啟後若原 Job 排隊逾時且已確認未執行便結束，需重新提出刪除請求。
+
 ### SSH
 
 保留服務帳號的 HOME、SSH config、既有私鑰／agent 與 known_hosts。
@@ -189,7 +202,7 @@ UI 不把估計值宣稱為已釋放空間。
 
 結果以目錄身分與工作 ticket 比對才寫回，避免覆蓋已替換或已刪除的紀錄。
 服務重啟會將未完成容量工作標示中斷；可手動重新更新。容量快取仍保留於 SQLite。
-容量計算不鎖住整個專案，刪除前原有的完整目錄安全檢查仍保留，不能因為已有容量快取就略過。
+容量計算不鎖住整個專案，Local 與 SSH 直接刪除前原有的完整目錄安全檢查仍保留，不能因為已有容量快取就略過。
 
 ## Disk Space
 

@@ -251,7 +251,7 @@ def create_app(config, db=None, gitea=None, drone=None, storage=None):
             raise RequestError('Invalid history page')
         page = int(page)
         rows = db.operations(settings.history_allowed(g.actor), limit=51, offset=(page-1)*50)
-        return jsonify(operations=presentation.operations(rows[:50]), page=page, has_more=len(rows)>50)
+        return jsonify(operations=presentation.operations(rows[:50], g.actor['is_admin']), page=page, has_more=len(rows)>50)
 
     @app.get('/api/audit')
     @require_login

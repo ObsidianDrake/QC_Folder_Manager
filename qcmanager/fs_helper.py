@@ -313,6 +313,19 @@ def execute(request):
                 return {'root_identity': root_identity, 'bytes': size}
             finally:
                 os.close(child)
+        if action == 'check_lsf':
+            operation = request['operation_id']
+            name = request['name']
+            if (not re.fullmatch(r'[a-f0-9]{32}', operation) or not pattern.fullmatch(name)
+                    or root_identity != request['root_identity']):
+                raise ValueError('Invalid deletion target')
+            def inspect(entry):
+                try:
+                    return identity(os.stat(entry, dir_fd=fd, follow_symlinks=False))
+                except FileNotFoundError:
+                    return None
+            return {'root_identity': root_identity, 'original': inspect(name),
+                    'isolated': inspect('.qcfm-delete-' + operation)}
         if action != 'delete':
             raise ValueError('Unknown action')
         name = request['name']

@@ -12,6 +12,7 @@ from .clients import APIError, TERMINAL, permitted
 from .storage import StorageError
 from .diagnostics import exception_details
 from .disks import DiskCache
+from .lsf import Monitor
 
 
 class RequestError(RuntimeError):
@@ -37,6 +38,13 @@ class Manager:
         self.guard = threading.Lock()
         self.capacity = threading.BoundedSemaphore(200)
         self.log = logging.getLogger('qcmanager')
+        self.monitors = {name: Monitor(self, name) for name, host in config['hosts'].items()
+                         if host['transport'] == 'ssh' and host.get('lsf', {}).get('enabled')}
+        for oid, row, job in db.active_lsf():
+            if row['host'] not in self.monitors:
+                db.update_operation(oid, 'unknown', 'LSF host no longer enabled')
+        for monitor in self.monitors.values():
+            monitor.thread.start()
 
     def start_scanning(self, settings):
         from .scan_scheduler import ScanScheduler
@@ -272,13 +280,17 @@ class Manager:
                 results.append({'record':row['id'],'error':'已有清理工作或結果待核對'})
                 continue
             try:
-                self.submit(self._delete,oid,row,actor,token)
+                monitor = self.monitors.get(row['host'])
+                if monitor:
+                    monitor.waiting.put_nowait((oid, row, actor, token))
+                else:
+                    self.submit(self._delete,oid,row,actor,token)
             except Exception:
                 self.db.update_operation(oid,'failed','工作無法排入佇列，未執行刪除')
             results.append({'record':row['id'],'operation':oid})
         return {'batch':batch,'results':results}
 
-    def _delete(self, oid, row, original_actor, token):
+    def _delete(self, oid, row, original_actor, token, retry=None):
         pid = row['project']
         filesystem_started = False
         try:
@@ -301,6 +313,10 @@ class Manager:
                     return
                 self.db.update_operation(oid,'running','已通過最新權限與 Drone 狀態檢查',build['status'])
                 filesystem_started = True
+                if project['host'] in self.monitors:
+                    monitor = self.monitors[project['host']]
+                    monitor.submit(oid, row, project, original_actor, token, retry)
+                    return
                 result = self.storage.request(project,'delete',name=row['name'],identity=row['identity'],
                                               root_identity=row['root_identity'],operation_id=oid)
                 state = result.get('status')
@@ -325,6 +341,8 @@ class Manager:
     def shutdown(self):
         if self.scan_scheduler is not None:
             self.scan_scheduler.stop()
+        for monitor in self.monitors.values():
+            monitor.shutdown()
         self.pool.shutdown(wait=True)
         self.size_pool.shutdown(wait=True)
         self.disks.shutdown()

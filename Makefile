@@ -47,6 +47,7 @@ check-config: backend
 
 smoke: executable
 	"$(VENV_PYTHON)" tests/smoke_binary.py dist/qc-folder-manager
+	"$(VENV_PYTHON)" tests/smoke_binary.py dist/qc-folder-manager --lsf
 	"$(VENV_PYTHON)" tests/smoke_route_lifecycle.py dist/qc-folder-manager
 
 release: backend

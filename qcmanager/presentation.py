@@ -38,10 +38,14 @@ def operation_message(state):
     return '操作未完成，請聯絡管理員並提供紀錄編號。' if state in ('failed', 'partial', 'unknown', 'rejected') else {'deleted':'已刪除', 'queued':'等待執行', 'running':'清理處理中'}.get(state)
 
 
-def operations(rows):
-    return [dict(select(row, ('id', 'batch', 'record', 'project', 'state', 'created', 'updated', 'drone_status')),
+def operations(rows, admin=False):
+    items = [dict(select(row, ('id', 'batch', 'record', 'project', 'state', 'created', 'updated', 'drone_status')),
                  actor=actor(row['actor']), target=target(row['target']),
                  message=operation_message(row['state'])) for row in rows]
+    for item, row in zip(items, rows):
+        if row.get('lsf'):
+            item['lsf'] = select(row['lsf'], ('phase', 'queue', 'job_id') if admin else ('phase',))
+    return items
 
 
 def audit(rows):
@@ -51,6 +55,9 @@ def audit(rows):
         if isinstance(row['detail'].get('target'), dict):
             detail['target'] = target(row['detail']['target'])
         detail['message'] = operation_message(row['event'])
+        if row['event'] == 'lsf':
+            info = row['detail']
+            detail['message'] = '%s · %s · %s' % (info['queue'], info.get('job_id') or info['name'], info['phase'])
         result.append(dict(select(row, ('seq', 'at', 'operation', 'project', 'event', 'organization', 'repository')),
                            actor=actor(row['actor']), detail=detail))
     return result

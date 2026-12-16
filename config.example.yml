@@ -50,6 +50,14 @@ hosts:
       executable: "dust"  # 在此遠端主機執行；建議填 dust 的絕對路徑。local host 也支援此設定。
       threads: 4  # 1–64，限制並行 metadata 查詢。
       timeout_seconds: 1800  # SSH host 的實際上限為 ssh.timeout_seconds 減 5 秒。
+    lsf:
+      enabled: false  # 設為 true 時由本機提交至下列 forwarding queues
+      forwarding_queues: [to_XXX.q, to_YYY.q, to_ZZZ.q]
+      strategy: round_robin  # 或 priority
+      pending_timeout_seconds: 300
+      poll_interval_seconds: 15
+      max_concurrent_jobs: 5
+      job_name_prefix: QC_DELETE
     ssh:
       python: "python3"  # 遠端主機需 Python >= 3.9；可指定既有 Python 的絕對路徑。
       timeout_seconds: 1800
